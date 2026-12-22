@@ -15,17 +15,17 @@ swiftc -O -swift-version 5 -target arm64-apple-macosx13 -import-objc-header "$na
     "$sourceDir"/Sources/Core/*.swift "$sourceDir/Sources/Preview/Live.swift" \
     "$1/Contents/Resources/Source/SigmaPaths.swift" "$sourceDir"/Tests/*.swift \
     "$tmp/Bridge.o" "$jpeg/libturbojpeg.a" -lc++ -o "$tmp/geometry"
-if [[ -n "$src" ]]; then
-    "$tmp/geometry" "$src"
-else
-    "$tmp/geometry"
+flags=(-std=c++17 -O2 -I"$jpeg" -I"$native")
+if [[ "${SANITIZE:-0}" == 1 ]]; then
+    flags+=(-g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
 fi
-clang++ -std=c++17 -O2 -I"$jpeg" -I"$native" "$sourceDir/Tests/Optics.cpp" "$jpeg/libturbojpeg.a" -o "$tmp/contrast"
-"$tmp/contrast"
-if [[ -z "$src" ]]; then
-    echo '几何和镜头柔化测试完成。传入相机直出 HDR JPEG 可继续测试导出。'
-    exit 0
-fi
+for test in ContainerTests Optics; do
+    clang++ "${flags[@]}" "$sourceDir/Tests/$test.cpp" "$jpeg/libturbojpeg.a" -o "$tmp/$test"
+done
+"$tmp/ContainerTests" "$tmp/generated.JPG"
+"$tmp/Optics"
+src="${src:-$tmp/generated.JPG}"
+"$tmp/geometry" "$src"
 cp "$src" "$tmp/input.JPG"
 for mode in color mono highlight; do
     args=(--mode "$mode" --cache "$tmp/cache" --output "$tmp/out" -- "$tmp/input.JPG")

@@ -150,6 +150,9 @@ struct Codec {
         var warp=SigmaWarp()
         var layer:PrintLayer?
         if let recipe, recipe.composition != nil || recipe.mark.style != .off {
+            // LiveSource already validated its immutable input. A batch with
+            // decorations must reject unsupported input before using ImageIO.
+            if live?.pointee.cache == nil { _=try run(src) }
             let sensor=try Sensor(src)
             if recipe.composition != nil || sensor.orientation != 1 {
                 warp=CropPlan(sensor:sensor,edit:recipe.composition ?? Composition()).warp
@@ -218,7 +221,15 @@ private struct Destination {
         return root.appendingPathComponent(key+".json")
     }
     func match(_ file:URL)->URL? {
-        guard let bytes=try? Data(contentsOf:file),bytes.count<512,
+        // A receipt is optional. Ignore stale, oversized or non-regular files
+        // without reading an unbounded payload (or waiting on a named pipe).
+        let fd=open(file.path,O_RDONLY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC)
+        guard fd>=0 else {return nil}
+        let handle=FileHandle(fileDescriptor:fd,closeOnDealloc:true)
+        defer {try? handle.close()}
+        var info=stat()
+        guard fstat(fd,&info)==0, (info.st_mode & S_IFMT)==S_IFREG, info.st_size<512,
+              let bytes=try? handle.read(upToCount:512), bytes.count<512,
               let value=try? JSONDecoder().decode(Receipt.self,from:bytes),value.number>0 else {return nil}
         let dest=url(value.number)
         guard let attrs=try? fm.attributesOfItem(atPath:dest.path),attrs[.type] as? FileAttributeType == .typeRegular,
@@ -284,7 +295,8 @@ final class Batch {
         let system=ProcessInfo.processInfo
         let cap=system.physicalMemory<=8*1024*1024*1024 ? 2 : 4
         let studio=defaults.mark.style == .studio || edits.values.contains{$0.mark?.style == .studio}
-        self.workers=max(1,min(studio ? min(2,cap-1) : 4,workers ?? min(cap,system.activeProcessorCount)))
+        let limit=studio ? min(2,cap-1) : cap
+        self.workers=max(1,min(limit,workers ?? system.activeProcessorCount))
         let root=fm.urls(for:.cachesDirectory,in:.userDomainMask).first ?? fm.temporaryDirectory
         self.cache=cache ?? root.appendingPathComponent("local.fp2.hdr.workflow.v4/Receipts",isDirectory:true)
     }
@@ -296,6 +308,7 @@ final class Batch {
         }
         do {
             let data=try readPhoto(src)
+            if cancelled {return nil}
             let recipe=settings(src)
             let dest=Destination(src,recipe.mode,output)
             let revision=codec.revision + recipe.revision

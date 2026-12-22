@@ -43,6 +43,7 @@ import simd
         print("Verified crop bounds, aspect ratios and transforms for",cases,"configurations")
         guard CommandLine.arguments.count==2 else {return}
         let input=try readPhoto(URL(fileURLWithPath:CommandLine.arguments[1]))
+        try verifyBatch(input)
         let sensor=try Sensor(input)
         let codec=try Codec()
         let live=try LiveSource(input)

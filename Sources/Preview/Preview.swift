@@ -128,9 +128,13 @@ final class PreviewJob {
             do {
                 let bytes=try readPhoto(url)
                 guard !self.cancelled else {return}
+                let validated=try LiveSource(bytes)
+                guard !self.cancelled else {return}
+                self.source=validated
                 information(ShotInfo(bytes))
-                self.source=try LiveSource(bytes)
-            } catch {complete(.validation,.failure(error))}
+            } catch {
+                if !self.cancelled {complete(.validation,.failure(error))}
+            }
         }
         loadJob=load
         load.queuePriority = .veryHigh
@@ -163,9 +167,10 @@ final class PreviewJob {
                             guard let self=self,let job=job,!self.cancelled else {return false}
                             // A drag may supersede a running request. Deliver one
                             // intermediate frame, then skip the expensive encode.
-                            if let proxy=proxy,let frame=try? Preview.frame(proxy),
+                            if let proxy=proxy,!job.isCancelled,let frame=try? Preview.frame(proxy),
                                let primary=try? codec.run(proxy,outputBase:true),
                                let sdr=try? Preview.frame(primary,hdr:false) {
+                                guard !self.cancelled,!job.isCancelled else {return false}
                                 frame.primary=sdr
                                 self.interim(key,frame)
                             }

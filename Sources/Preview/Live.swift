@@ -7,6 +7,7 @@ final class LiveSource {
     let codec:Codec
     private let handle=sigma_live_create()
     init(_ bytes:Data)throws {
+        guard handle != nil else {throw Issue("预览缓存内存不足，请关闭部分应用后重试")}
         codec=try Codec()
         _=try codec.run(bytes,nil)
         input=bytes

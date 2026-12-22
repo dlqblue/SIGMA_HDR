@@ -39,6 +39,9 @@ struct Segment { unsigned marker;size_t pos;V payload; };
 static std::vector<Segment> headers(V d){
     require(starts(d,soi),"不是 JPEG 原片");std::vector<Segment> out;
     for(size_t i=2;i<d.size();){
+        // Original camera files use only a few dozen header segments. Bound
+        // the descriptor list even if the JPEG consists of tiny empty markers.
+        require(out.size()<2048,"JPEG 标记段过多");
         require(readInt(d,i,1)==255,"无效的 JPEG 段");
         auto marker=readInt(d,i+1,1),n=readInt(d,i+2,2);
         require(n>=2,"无效的 JPEG 段长");out.push_back({marker,i,part(d,i+4,n-2)});
@@ -81,6 +84,20 @@ static std::string cameraModel(V tiff) {
     return {};
 }
 struct Photo{V base,map,exif;double low,high,capacity,offset;};
+// Validate the actual JPEG frame before we allocate a preview or an artwork
+// layer. EXIF dimensions can describe a rotated image or be missing.
+struct Dimensions { unsigned w,h; };
+static Dimensions dimensions(const std::vector<Segment>& segments) {
+    Dimensions image{};
+    for(const auto& s:segments) {
+        if(s.marker!=0xc0 && s.marker!=0xc1 && s.marker!=0xc2)continue;
+        require(!image.w && readInt(s.payload,0,1)==8,"JPEG 帧格式不支持");
+        image={readInt(s.payload,3,2),readInt(s.payload,1,2)};
+        require(image.w && image.h && uint64_t(image.w)*image.h<=50000000,"图像尺寸超出支持范围");
+    }
+    require(image.w!=0,"缺少 JPEG 帧尺寸");
+    return image;
+}
 static Photo parse(V d){
     auto h = headers(d);
     V ex;
@@ -125,7 +142,11 @@ static Photo parse(V d){
         require(j.size()>4 && starts(j,soi) && j.substr(j.size()-2)==eoi,"嵌入图像不完整");images[k]=j;
     }
     require(images[0].data()==d.data() && images[0].data()+images[0].size()<=images[1].data() && images[1].data()+images[1].size()<=images[2].data(), "原片图像索引重叠");
-    auto mh=headers(images[2]);V p=find(mh,iso).payload.substr(iso.size());
+    require(h.back().pos+4+h.back().payload.size()<=images[0].size()-2,"主图索引不完整");
+    auto mh=headers(images[2]);
+    const auto baseSize=dimensions(h),mapSize=dimensions(mh);
+    require((baseSize.w+1)/2==mapSize.w && (baseSize.h+1)/2==mapSize.h,"主图与增益图尺寸不匹配");
+    V p=find(mh,iso).payload.substr(iso.size());
     require(p.size()==61 && starts(p,"\0\0\0\0\x40"s),"不支持的增益参数");
     std::array<double,7> val;
     for(size_t i=0;i<val.size();i++){
@@ -143,6 +164,7 @@ static Pixels decode(V jpg,int factor,bool gray=false){
     Handle ctx(tj3Init(TJINIT_DECOMPRESS),tj3Destroy);auto h=ctx.get();
     if(!h)throw std::runtime_error("无法建立 JPEG 解码器");
     check(tj3Set(h,TJPARAM_MAXPIXELS,50000000),h);
+    check(tj3Set(h,TJPARAM_STOPONWARNING,1),h);
     auto p=reinterpret_cast<const unsigned char*>(jpg.data());
     check(tj3DecompressHeader(h,p,jpg.size()),h);
     int w=tj3Get(h,TJPARAM_JPEGWIDTH),ht=tj3Get(h,TJPARAM_JPEGHEIGHT);
