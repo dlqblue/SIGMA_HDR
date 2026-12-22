@@ -2,6 +2,20 @@
 
 Apple 芯片 Mac 的本地 JPEG 增益图转换器。操作说明见「使用说明.txt」。工具按选择的模式处理整批照片，保留 EXIF。三种模式都支持全画面镜头柔化与曝光微调。可逐张裁剪、旋转和校正透视。未修改构图、关闭水印且柔化和曝光均为零时保留相机主图压缩数据。修改后在输出前重编码成片主图。没有联网或上传环节。
 
+## 目录
+
+| 路径 | 职责 |
+| --- | --- |
+| `Sources/App` | 应用入口、会话与全局及逐张设置 |
+| `Sources/UI` | 窗口、构图编辑器、预览视图、缩略图和水印面板 |
+| `Sources/Core` | 导出、色彩配置、EXIF、构图计算和水印图层 |
+| `Sources/Preview` | 渲染调度、HDR 显示和原片缓存 |
+| `Sources/Native` | Swift 与 C++ 桥接、JPEG 容器和像素处理 |
+| `Resources` | Info.plist 和图标 |
+| `ThirdParty/libjpeg-turbo` | JPEG 头文件、arm64 静态库及原始许可 |
+| `Tests` | 自动化回归测试 |
+| `Docs` | 开发、使用和素材说明 |
+
 ## 构建和验证
 
 在 Apple 芯片 Mac 上安装 Xcode 命令行工具。仓库包含应用逻辑、测试和编解码依赖。水印素材单独存放，构建前请阅读[素材说明](ASSETS.txt)。请在仓库根目录运行以下命令，构建脚本不会覆盖已有应用。
@@ -74,7 +88,7 @@ WatermarkControls.swift 将四种样式、九种颜色和机身选择应用于�
 
 ## 编解码器
 
-附带未修改的 libjpeg-turbo 3.2.0 的 turbojpeg.h 和 arm64 静态库，应用本身无需 Homebrew。第三方声明见 ThirdPartyNotices.txt。静态库来自上游发行包 libjpeg-turbo-3.2.0.tar.gz，SHA-256 为 6f30092cef9fb839779646608f4ee14ae3cbac989c47fa05e841b0841f09878e。如需重编，在上游源代码目录执行下列命令，再用 build/libturbojpeg.a 和 src/turbojpeg.h 替换本目录的同名文件。
+附带未修改的 libjpeg-turbo 3.2.0 的 turbojpeg.h 和 arm64 静态库，应用本身无需 Homebrew。第三方声明见 ThirdPartyNotices.txt。静态库来自上游发行包 libjpeg-turbo-3.2.0.tar.gz，SHA-256 为 6f30092cef9fb839779646608f4ee14ae3cbac989c47fa05e841b0841f09878e。如需重编，在上游源代码目录执行下列命令，再用 build/libturbojpeg.a 和 src/turbojpeg.h 替换 `ThirdParty/libjpeg-turbo/` 中的同名文件。
 
 ```sh
 cmake -S . -B build -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DCMAKE_BUILD_TYPE=Release -DWITH_JPEG8=1 -DENABLE_SHARED=OFF -DWITH_TOOLS=OFF

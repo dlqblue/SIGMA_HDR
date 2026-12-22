@@ -1,4 +1,4 @@
-#include "../codec.cpp"
+#include "codec.cpp"
 #include <cassert>
 #include <iostream>
 static const optics::Transfer transfer{};

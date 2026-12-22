@@ -2,7 +2,7 @@
 
 把适马 BF 和 FP2 直出的 sRGB HDR JPEG 转成带 ISO 增益图的 JPEG。普通屏幕显示 SDR 底图，在支持增益图的 HDR 设备上可以看到更多高光细节。整个过程在 Mac 上完成，照片不会上传。
 
-**[下载 Mac 版 · Apple 芯片](https://github.com/dlqblue/SIGMA_HDR/releases/download/v4.8.3/Sigma-HDR-4.8.3-macOS-arm64.zip)** · [版本说明与校验文件](https://github.com/dlqblue/SIGMA_HDR/releases/tag/v4.8.3) · [详细用法](使用说明.txt) · [编译与测试](DEVELOPMENT.md) · [素材来源和使用限制](ASSETS.txt)
+**[下载 Mac 版 · Apple 芯片](https://github.com/dlqblue/SIGMA_HDR/releases/download/v4.8.3/Sigma-HDR-4.8.3-macOS-arm64.zip)** · [版本说明与校验文件](https://github.com/dlqblue/SIGMA_HDR/releases/tag/v4.8.3) · [详细用法](Docs/使用说明.txt) · [编译与测试](Docs/DEVELOPMENT.md) · [素材来源和使用限制](Docs/ASSETS.txt)
 
 ## 下载与安装
 
@@ -53,14 +53,14 @@ bash build.sh "$HOME/Developer/SigmaHDR-build" --app "/Applications/Sigma HDR 4.
 bash smoke.sh "$HOME/Developer/SigmaHDR-build/Sigma HDR 4.8.3.app"
 ```
 
-另有自备素材和实拍照片测试方式，见[开发说明](DEVELOPMENT.md)。
+另有自备素材和实拍照片测试方式，见[开发说明](Docs/DEVELOPMENT.md)。
 
 ## 素材版权和使用范围
 
 **未经权利人许可，不得将水印中的机身照片、字标和图形标识用于商业用途。** 三张产品照来自网络检索到的 Gentec International 产品页，字标与图形轮廓来自 SIGMA 官网。相关权利归各自权利人。项目尚未确认这些素材的公开再分发许可或商业授权，注明来源不能代替授权。商业交付前请关闭水印并确认所需权利。
 
-详见[素材清单与原始链接](ASSETS.txt)。如您是权利人，可通过[本仓库的 Issues](https://github.com/dlqblue/SIGMA_HDR/issues) 联系处理。请勿在公开反馈中附上私人资料或带位置的原片。
+详见[素材清单与原始链接](Docs/ASSETS.txt)。如您是权利人，可通过[本仓库的 Issues](https://github.com/dlqblue/SIGMA_HDR/issues) 联系处理。请勿在公开反馈中附上私人资料或带位置的原片。
 
-本工具由第三方独立开发，与适马公司无隶属、赞助或代言关系。项目公开源码，未另行授予开源许可。上述素材限制不改变用户对自己照片享有的权利。libjpeg-turbo 等组件遵循[各自的许可条款](ThirdPartyNotices.txt)。
+本工具由第三方独立开发，与适马公司无隶属、赞助或代言关系。项目公开源码，未另行授予开源许可。上述素材限制不改变用户对自己照片享有的权利。libjpeg-turbo 等组件遵循[各自的许可条款](ThirdParty/libjpeg-turbo/ThirdPartyNotices.txt)。
 
 This software is based in part on the work of the Independent JPEG Group.

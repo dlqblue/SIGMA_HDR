@@ -14,7 +14,7 @@ elif [[ $# == 3 && "$2" == "--app" ]]; then
     mkdir -p "$art/Assets"
     cp "$resources/Source/SigmaPaths.swift" "$art/"
     cp "$resources"/Assets/{BF-Black.jpg,BF-Silver.jpg,FP2.jpg} "$art/Assets/"
-    cp "$src/ASSETS.txt" "$art/Assets/Source.txt"
+    cp "$src/Docs/ASSETS.txt" "$art/Assets/Source.txt"
     # Verify the exact data that will be compiled, including the generated paths.
     (cd "$art" && /usr/bin/shasum -a 256 -c - <<'CHECKSUMS'
 de13ed7c2737d78e96971fb8f2b46a67cb3313be57edf553e971326abf87c5fd  SigmaPaths.swift
@@ -28,26 +28,32 @@ elif (( $# > 1 )); then
     exit 2
 fi
 for file in SigmaPaths.swift Assets/{BF-Black.jpg,BF-Silver.jpg,FP2.jpg,Source.txt}; do
-    test -f "$art/$file" || { echo "缺少 $art/$file，请参照 DEVELOPMENT.md 指定 --app 或 --local。" >&2; exit 1; }
+    test -f "$art/$file" || { echo "缺少 $art/$file，请参照 Docs/DEVELOPMENT.md 指定 --app 或 --local。" >&2; exit 1; }
 done
 mkdir -p "$dest"
 dest="$(cd "$dest" && pwd)"
 cd "$src"
-version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist)
+version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)
 name="Sigma HDR $version"
 final="$dest/$name.app"
 if [[ -e "$final" || -L "$final" ]]; then echo "已存在 $final，请使用空目录。" >&2; exit 1; fi
 app="$temp/$name.app"
 res="$app/Contents/Resources"
 mkdir -p "$app/Contents/MacOS" "$res"
-clang++ -std=c++17 -O3 -arch arm64 -mmacosx-version-min=13.0 -I. -c Bridge.cpp -o "$temp/Bridge.o"
-swiftc -O -whole-module-optimization -swift-version 5 -target arm64-apple-macosx13.0 -import-objc-header Bridge.h *.swift "$art/SigmaPaths.swift" "$temp/Bridge.o" libturbojpeg.a -lc++ -o "$app/Contents/MacOS/SigmaHDR"
+native=Sources/Native
+jpeg=ThirdParty/libjpeg-turbo
+clang++ -std=c++17 -O3 -arch arm64 -mmacosx-version-min=13.0 \
+    -I"$jpeg" -c "$native/Bridge.cpp" -o "$temp/Bridge.o"
+swiftc -O -whole-module-optimization -swift-version 5 -target arm64-apple-macosx13.0 \
+    -import-objc-header "$native/Bridge.h" Sources/*/*.swift "$art/SigmaPaths.swift" \
+    "$temp/Bridge.o" "$jpeg/libturbojpeg.a" -lc++ -o "$app/Contents/MacOS/SigmaHDR"
 ln -s SigmaHDR "$app/Contents/MacOS/sigma-export"
-cp Info.plist "$app/Contents/"
-cp GainMap.icns ThirdPartyNotices.txt 使用说明.txt ASSETS.txt "$res/"
+cp Resources/Info.plist "$app/Contents/"
+cp Resources/GainMap.icns "$jpeg/ThirdPartyNotices.txt" Docs/使用说明.txt Docs/ASSETS.txt "$res/"
 mkdir "$res/Assets" "$res/Source"
 cp "$art"/Assets/{BF-Black.jpg,BF-Silver.jpg,FP2.jpg,Source.txt} "$res/Assets/"
-cp *.swift "$art/SigmaPaths.swift" Bridge.h Bridge.cpp *.inc codec.cpp build.sh "$res/Source/"
+# Preserve the generated outlines for rebuilding with --app.
+cp "$art/SigmaPaths.swift" "$res/Source/"
 xattr -dr com.apple.FinderInfo "$app" 2>/dev/null || true
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --strict --deep "$app"

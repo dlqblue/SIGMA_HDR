@@ -7,15 +7,20 @@ test -x "$bin" || { echo "请指定已构建的应用" >&2; exit 1; }
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 sourceDir="$(cd "$(dirname "$0")" && pwd)"
-clang++ -std=c++17 -O2 -mmacosx-version-min=13 -I"$sourceDir" -c "$sourceDir/Bridge.cpp" -o "$tmp/Bridge.o"
+native="$sourceDir/Sources/Native"
+jpeg="$sourceDir/ThirdParty/libjpeg-turbo"
+clang++ -std=c++17 -O2 -mmacosx-version-min=13 -I"$jpeg" -c "$native/Bridge.cpp" -o "$tmp/Bridge.o"
 ln -s "$(cd "$1/Contents/Resources/Assets" && pwd)" "$tmp/Assets"
-swiftc -O -swift-version 5 -target arm64-apple-macosx13 -import-objc-header "$sourceDir/Bridge.h" "$sourceDir/Engine.swift" "$sourceDir/Composition.swift" "$sourceDir/Live.swift" "$sourceDir/PhotoInfo.swift" "$sourceDir/Watermark.swift" "$1/Contents/Resources/Source/SigmaPaths.swift" "$sourceDir/Tests/Framing.swift" "$sourceDir/Tests/Geometry.swift" "$tmp/Bridge.o" "$sourceDir/libturbojpeg.a" -lc++ -o "$tmp/geometry"
+swiftc -O -swift-version 5 -target arm64-apple-macosx13 -import-objc-header "$native/Bridge.h" \
+    "$sourceDir"/Sources/Core/*.swift "$sourceDir/Sources/Preview/Live.swift" \
+    "$1/Contents/Resources/Source/SigmaPaths.swift" "$sourceDir"/Tests/*.swift \
+    "$tmp/Bridge.o" "$jpeg/libturbojpeg.a" -lc++ -o "$tmp/geometry"
 if [[ -n "$src" ]]; then
     "$tmp/geometry" "$src"
 else
     "$tmp/geometry"
 fi
-clang++ -std=c++17 -O2 -I"$sourceDir" "$sourceDir/Tests/Optics.cpp" "$sourceDir/libturbojpeg.a" -o "$tmp/contrast"
+clang++ -std=c++17 -O2 -I"$jpeg" -I"$native" "$sourceDir/Tests/Optics.cpp" "$jpeg/libturbojpeg.a" -o "$tmp/contrast"
 "$tmp/contrast"
 if [[ -z "$src" ]]; then
     echo '几何和镜头柔化测试完成。传入相机直出 HDR JPEG 可继续测试导出。'
