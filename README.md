@@ -1,10 +1,23 @@
-# Sigma HDR 4.8.4
+<p align="center">
+  <img src="Docs/Images/app-icon.png" alt="Sigma HDR 应用图标" width="128" height="128">
+</p>
 
-把适马 BF 和 FP2 直出的 sRGB HDR JPEG 转成带 ISO 增益图的 JPEG。普通屏幕显示 SDR 底图，在支持增益图的 HDR 设备上可以看到更多高光细节。整个过程在 Mac 上完成，照片不会上传。
+<h1 align="center">Sigma HDR</h1>
 
-**[下载 Mac 版 · Apple 芯片](https://github.com/dlqblue/SIGMA_HDR/releases/download/v4.8.4/Sigma-HDR-4.8.4-macOS-arm64.zip)** · [安装](#下载与安装) · [版本说明与校验文件](https://github.com/dlqblue/SIGMA_HDR/releases/tag/v4.8.4) · [导出示例](#导出示例) · [详细用法](Docs/使用说明.txt) · [编译与测试](Docs/DEVELOPMENT.md) · [素材来源和使用限制](Docs/ASSETS.txt)
+<p align="center">为适马 BF 和 FP2 设计的 macOS HDR 照片转换工具</p>
+
+<p align="center">
+  <strong><a href="https://github.com/dlqblue/SIGMA_HDR/releases/download/v4.8.4/Sigma-HDR-4.8.4-macOS-arm64.zip">下载 4.8.4（Apple 芯片）</a></strong> ·
+  <a href="#下载与安装">安装说明</a> ·
+  <a href="#导出示例">导出示例</a> ·
+  <a href="https://github.com/dlqblue/SIGMA_HDR/releases/tag/v4.8.4">版本说明</a> ·
+  <a href="Docs/DEVELOPMENT.md">开发文档</a> ·
+  <a href="Docs/ASSETS.txt">素材声明</a>
+</p>
 
 ![Sigma HDR 主界面。左侧选择照片，中央预览，右侧为站台这张照片单独设置镜头柔化 25 和曝光 −0.3 EV。](Docs/Images/workspace.jpg)
+
+Sigma HDR 将相机直出的 sRGB HDR JPEG 转成带 ISO 增益图的 JPEG。普通屏幕显示 SDR 底图，支持增益图的 HDR 设备可以呈现更多高光细节。照片只在本机处理，不会上传。
 
 ## 照片调整
 
@@ -69,6 +82,8 @@ c7be50fed28eb9c7bb14b737938905d9f023237deede1909ea6cf886bf373779
 - 按 **C** 逐张裁剪、旋转和校正透视。构图只应用到当前照片。
 - 未裁剪或校正、关闭水印且柔化和曝光均为零时，沿用相机主图的 JPEG 压缩数据。实际调整会重编码成片底图。
 - 导出保留拍摄参数，可能含有 GPS 信息。公开分享照片前请检查 EXIF。
+
+更多操作和快捷键见[使用说明](Docs/使用说明.txt)。
 
 ## 从源码构建
 
