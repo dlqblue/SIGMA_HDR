@@ -8,7 +8,7 @@ trap 'rm -rf "$temp"' EXIT
 if [[ $# == 3 && "$2" == "--local" ]]; then
     art="$(cd "$3" && pwd)"
 elif [[ $# == 3 && "$2" == "--app" ]]; then
-    # Read only the artwork from a local 4.8.3 bundle. Never launch the app.
+    # Read only the artwork from a compatible 4.8.x bundle. Never launch the app.
     resources="$3/Contents/Resources"
     art="$temp/LocalArt"
     mkdir -p "$art/Assets"
@@ -24,7 +24,7 @@ b786eb91295df34a308900e2374767e26fd7c29ad92dd613a027785d23d7e268  Assets/BF-Silv
 CHECKSUMS
     )
 elif (( $# > 1 )); then
-    echo "用法  bash build.sh [输出目录 [--app 4.8.3应用路径 | --local 本地素材目录]]" >&2
+    echo "用法  bash build.sh [输出目录 [--app 应用路径 | --local 本地素材目录]]" >&2
     exit 2
 fi
 for file in SigmaPaths.swift Assets/{BF-Black.jpg,BF-Silver.jpg,FP2.jpg,Source.txt}; do

@@ -1,4 +1,4 @@
-# Sigma HDR 4.8.3
+# Sigma HDR 4.8.4
 
 Apple 芯片 Mac 的本地 JPEG 增益图转换器。操作说明见「使用说明.txt」。工具按选择的模式处理整批照片，保留 EXIF。三种模式都支持全画面镜头柔化与曝光微调。可逐张裁剪、旋转和校正透视。未修改构图、关闭水印且柔化和曝光均为零时保留相机主图压缩数据。修改后在输出前重编码成片主图。没有联网或上传环节。
 
@@ -14,6 +14,7 @@ Apple 芯片 Mac 的本地 JPEG 增益图转换器。操作说明见「使用说
 | `Resources` | Info.plist 和图标 |
 | `ThirdParty/libjpeg-turbo` | JPEG 头文件、arm64 静态库及原始许可 |
 | `Tests` | 自动化回归测试 |
+| `Scripts` | 版本对照测试和本地打包 |
 | `Docs` | 开发、使用和素材说明 |
 
 ## 构建和验证
@@ -22,12 +23,12 @@ Apple 芯片 Mac 的本地 JPEG 增益图转换器。操作说明见「使用说
 
 请将构建输出放在本机非同步目录，例如下方的 `$HOME/Developer/SigmaHDR-build`。iCloud 云盘等同步服务有时会给 .app 追加 Finder 信息，导致严格签名验证失败。如果遇到 `resource fork, Finder information, or similar detritus not allowed`，请改用一个新的非同步输出目录重新构建。
 
-### 使用 4.8.3 应用中的素材
+### 使用 4.8.4 应用中的素材
 
-从 Releases 下载并解压 4.8.3 的 macOS 压缩包，按实际位置修改应用路径。脚本只读取三张机身照片和由标识生成的 `Source/SigmaPaths.swift`，校验四个文件的 SHA-256 后在临时目录中构建。无需运行原版应用，脚本不会下载文件。
+从 Releases 下载并解压 4.8.4 或 4.8.3 的 macOS 压缩包，按实际位置修改应用路径。脚本只读取三张机身照片和由标识生成的 `Source/SigmaPaths.swift`，校验四个文件的 SHA-256 后在临时目录中构建。无需运行原版应用，脚本不会下载文件。
 
 ```sh
-bash build.sh "$HOME/Developer/SigmaHDR-build" --app "/Applications/Sigma HDR 4.8.3.app"
+bash build.sh "$HOME/Developer/SigmaHDR-build" --app "/Applications/Sigma HDR 4.8.4.app"
 ```
 
 ### 使用自备素材
@@ -40,12 +41,51 @@ bash build.sh "$HOME/Developer/SigmaHDR-build" --local "/path/to/LocalArt"
 
 ### 运行测试
 
-不带照片时检查构图和光学模型。再传入原厂 HDR JPEG，可测试预览、三种增益模式、水印、曝光与重复导出。请只在本机使用测试照片，避免把 EXIF 中的身份或位置信息提交到仓库。
+不带照片时，ContainerTests.cpp 在临时目录生成一张合成测试图。它带有最小化的测试 EXIF、MPF 和 RGB 增益图，完全离线。测试覆盖损坏输入、重复和重名导出、取消、缓存、预览、三种增益模式、四款水印、构图、柔化与曝光。传入相机直出 HDR JPEG 可以在真实照片上复测。请只在本机使用测试照片，避免把 EXIF 中的身份或位置信息提交到仓库。
 
 ```sh
-bash smoke.sh "$HOME/Developer/SigmaHDR-build/Sigma HDR 4.8.3.app"
-bash smoke.sh "$HOME/Developer/SigmaHDR-build/Sigma HDR 4.8.3.app" "/path/to/original.JPG"
+bash smoke.sh "$HOME/Developer/SigmaHDR-build/Sigma HDR 4.8.4.app"
+bash smoke.sh "$HOME/Developer/SigmaHDR-build/Sigma HDR 4.8.4.app" "/path/to/original.JPG"
 ```
+
+原生 C++ 测试另支持 `SANITIZE=1 bash smoke.sh "$HOME/Developer/SigmaHDR-build/Sigma HDR 4.8.4.app"`，可启用 AddressSanitizer 和 UndefinedBehaviorSanitizer。
+
+单张导出在图内并行处理。批量导出按文件并行，避免两层任务同时占用 CPU。8 GB 及以下机器最多并行处理两张，启用相机回放时最多一张。主图和增益图的数据只在通过 JPEG 帧尺寸和比例检查后解码。
+
+### 性能对照
+
+在 Apple M5 Max 上交替执行两个版本的 `sigma-export`，每次使用独立的空缓存和输出目录。首轮预热后取五轮中位数。时间包含命令行程序启动、读写与编码，内存为进程峰值常驻内存。单张均使用同一张 6016 × 4012 相机直出 JPEG。批量测试使用四张不同的照片。
+
+| 导出设置 | 4.8.3 秒 | 4.8.4 秒 | 4.8.3 MiB | 4.8.4 MiB |
+| --- | ---: | ---: | ---: | ---: |
+| 彩色 | 0.20 | 0.13 | 165.6 | 158.9 |
+| 单色 · 柔和 | 0.16 | 0.11 | 96.3 | 74.2 |
+| 单色 · 保留高光 | 0.14 | 0.10 | 111.7 | 111.6 |
+| 保留高光，+0.4 EV | 0.53 | 0.40 | 344.7 | 334.2 |
+| 保留高光，柔化 40，−0.3 EV | 0.73 | 0.42 | 357.5 | 363.1 |
+| 保留高光，FP2 相机回放 | 0.77 | 0.66 | 741.7 | 724.1 |
+| 保留高光，四张批量 | 0.16 | 0.16 | 407.2 | 380.4 |
+
+本次单张导出耗时下降，柔化场景的峰值内存略有增加，四张批量耗时持平。数据只反映上述机器和样片，界面预览延迟需另行测量。另用 20 张实拍照片对照三种增益图与部分曝光、柔化和水印组合，共 75 份成片，两个版本的输出逐字节一致。
+
+用 Python 3 复测时，第一张照片用于全部单张项目。传入多张时附加批量测试。脚本同时核对文件名和 SHA-256，任一成片不同会停止并报告对应项目。
+
+```sh
+python3 Scripts/benchmark.py "/Applications/Sigma HDR 4.8.3.app" \
+  "$HOME/Developer/SigmaHDR-build/Sigma HDR 4.8.4.app" /path/to/photos/*.JPG
+```
+
+### 打包
+
+先运行上面的测试，再将通过验证的应用打包到新目录。脚本校验代码签名、命令行入口和解压后文件，生成应用压缩包及配套的 `.sha256` 文件。脚本只在本机运行，不会上传文件或向 Apple 提交公证。
+
+```sh
+bash Scripts/package.sh "$HOME/Developer/SigmaHDR-build/Sigma HDR 4.8.4.app" "$HOME/Developer/SigmaHDR-build/release"
+```
+
+提交前用 `git diff --check` 检查变动，用 `git diff --cached --stat` 确认提交范围。原片、未处理的机身照片和本机构建目录应留在本地。README 示例图仅使用去除定位和设备序列号等信息的预览图。
+
+## 实现说明
 
 本次构建使用 Swift 6.4.2（Swift 5 语言模式）、macOS 27.2 SDK、arm64，部署目标为 macOS 13。预览在 macOS 15 起用 Core Image 展开 ISO 增益图，在 macOS 26 起使用 CALayer 的 preferredDynamicRange。测试时请使用相机直出的原始文件。自动测试只在临时目录生成成片。
 
@@ -59,7 +99,7 @@ bash smoke.sh "$HOME/Developer/SigmaHDR-build/Sigma HDR 4.8.3.app" "/path/to/ori
 - 曝光以 0.1 EV 整数步长存储。在线性空间将两种动态范围同步乘以 g = 2^EV，提亮且峰值超过 0.65 时，设 d = g × max(R,G,B) − 0.65，b = (g − 1) / (0.35 × (g − 0.65))，将峰值映射至 0.65 + d / (1 + b × d)。该曲线接点一阶连续，白点保持为 1。其余通道使用同一个倍率。曝光只改变成片像素，不修改 EXIF 与模式的 HDR 余量。
 - 按每个 2×2 原图像素的 HDR 与 SDR 亮度之和重算单通道增益。彩色模式对 RGB 逐通道计算，重建和反算时都保留 1/64 偏移。实际修改后以 JPEG 质量 98、4:4:4 重编码主图，单通道增益图质量 96。Tests/Optics.cpp 覆盖水平和垂直正弦条纹、平场、奇数尺寸、图像边界、曝光曲线以及彩色和单通道增益。
 - Preview.swift 负责预览任务与帧生成，模式、强度、EV 与逐张构图参数参与预览及导出缓存键。未构图且水印关闭时沿用 4.5 的缓存和编码路径。PhotoView.swift 分开显示 SDR 和 HDR 图层。macOS 26 起用实测与标注余量中较大者估计源峰值，在 Core Image 中映射到当前屏幕余量，并向系统单独请求源图所需余量。缩放停止后按原始分辨率重绘可见部分。
-- Live.swift 和 Live.inc 只用于交互预览。一个 LiveSource 对应一个原片，在同一条串行队列缓存解码结果，按需保存三种增益图。优先生成当前模式的画面，其余模式在当前任务结束后按需预热。彩色预览并行解码底图与增益图，分块计算每个像素的 RGB 增益，汇总全图极值后统一量化，确保整张照片采用相同的增益范围。柔化分块按两行对齐，每块两侧带上最宽卷积核覆盖的行。透视映射按行并行。切换原片、清空列表或开始导出时取消旧任务，按照片与参数核验返回帧。当前照片最多保留三组近期的已调整精确帧。
+- Live.swift 和 Live.inc 管理交互预览。一个 LiveSource 对应一个原片，在同一条串行队列缓存解码结果，按需保存三种增益图。优先生成当前模式的画面，其余模式在当前任务结束后按需预热。原片的三种未编辑模式只解码一次半尺寸底图和 RGB 增益图。三种模式就绪或开始编辑时释放这份输入。彩色预览分块计算每个像素的 RGB 增益，汇总全图极值后统一量化，确保整张照片采用相同的增益范围。柔化分块按两行对齐，预览从不可变原图读取相邻像素。单张导出就地更新底图，在工作线程启动前只复制卷积核可能跨区读取的边界行。透视映射按行并行。切换原片、清空列表或开始导出时取消旧任务，按照片与参数核验返回帧。当前照片最多保留三组近期的已调整精确帧。
 - 适合窗口时，全分辨率柔化和构图后先把底图、增益图缩小并编码临时预览。底图在线性空间取均值，增益图在编码空间取均值。缩小可能改变细节和亮部，因此临时帧只在更新中显示。精确帧沿用原来的编码参数，和导出逐字节对照，放大时只请求精确帧。批量导出直接调用独立的原始处理路径，完全不读取临时帧。
 - PhotoInfo.swift 读取 EXIF。Filmstrip.swift 只异步请求可见行缩略图，内存缓存限制为 32 MiB。
 - Bridge.h / Bridge.cpp 在 Swift 和 C++ 间传递内存数据，捕获转换错误。实际调整时，从成片 MPF 中提取主图单独生成 SDR 预览，原片 SDR 仍读取相机主图。
@@ -74,14 +114,14 @@ WatermarkControls.swift 将四种样式、九种颜色和机身选择应用于�
 ## 命令行
 
 ```sh
-"$HOME/Developer/SigmaHDR-build/Sigma HDR 4.8.3.app/Contents/MacOS/sigma-export" --help
-"$HOME/Developer/SigmaHDR-build/Sigma HDR 4.8.3.app/Contents/MacOS/SigmaHDR" --batch --mode highlight --strength 50 --ev -0.3 --output "/path/to/output" --jobs 4 -- "/path/to/input"
+"$HOME/Developer/SigmaHDR-build/Sigma HDR 4.8.4.app/Contents/MacOS/sigma-export" --help
+"$HOME/Developer/SigmaHDR-build/Sigma HDR 4.8.4.app/Contents/MacOS/SigmaHDR" --batch --mode highlight --strength 50 --ev -0.3 --output "/path/to/output" --jobs 4 -- "/path/to/input"
 ```
 
 水印选项可与三种增益模式组合。--watermark 支持 off（默认）、bar、corner、print、studio，依次对应关闭、左右分栏、左下双行、画册留白、相机回放。--paper 支持 white、sand（默认）、pale、silver、carbon、powder、blue、yellow、forest。--body 支持 auto（默认）、fp2、silver、black。--border 取 0 到 8 的百分比，用于左下双行和画册留白。
 
 ```sh
-"$HOME/Developer/SigmaHDR-build/Sigma HDR 4.8.3.app/Contents/MacOS/sigma-export" --watermark studio --body auto --paper silver --mode color --output "/path/to/output" -- "/path/to/input"
+"$HOME/Developer/SigmaHDR-build/Sigma HDR 4.8.4.app/Contents/MacOS/sigma-export" --watermark studio --body auto --paper silver --mode color --output "/path/to/output" -- "/path/to/input"
 ```
 
 模式为 color、mono、highlight。三种模式的 --strength 均接受 0 至 100 的整数，--ev 接受 −2.0 至 +2.0，步长 0.1。两项默认值均为 0。兼容旧参数 --scope global 和 --no-portrait，后者强制关闭柔化。图形界面支持单张和多选覆盖，构图只作用于当前照片。界面导出默认弹出目录选择器，也可选择原片旁的 Sigma HDR 目录。命令行每次调用使用同一组参数，无逐张构图选项，可用 --output 指定输出目录。命令行未指定输出目录时保存到原片旁的 Sigma HDR 文件夹。返回值 0 表示有成片或无需重复导出，1 表示发生处理失败，2 表示无可用输入，130 表示被取消。修改算法或编码设置后应同步调整 Engine.swift 中的 revision，防止旧缓存命中。

@@ -1,4 +1,4 @@
-Sigma HDR 4.8.3
+Sigma HDR 4.8.4
 适马 BF / FP2 的 HDR JPEG 转换工具
 
 打开与预览
