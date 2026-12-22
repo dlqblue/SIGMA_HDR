@@ -7,39 +7,15 @@ static void pulse(const SigmaRequest *request,V data={}){
 struct SigmaLive {
     Pixels base{};
     Gain gains[3]{};
+    std::unique_ptr<MapInputs> warm; // Only while preparing the three unedited modes.
 
-    // Work on even row boundaries so each 2x2 gain footprint is owned
-    // by exactly one job. Include the entire outer PSF halo on both sides.
+    // Read the halo from the source, without allocating, copying or
+    // reprocessing overlapping full-size RGB and gain-map stripes.
     bool adjust(Pixels& full,Gain& gain,int strength,int ev,Pixels* mask)const{
-        auto& map=gain.pixels;
-        const int w=base.w,h=base.h,mw=map.w,mh=map.h,c=gain.color ? 3 : 1;
-        require((w+1)/2==mw && (h+1)/2==mh,"调整图像尺寸不匹配");
-        full={w,h,std::vector<uint8_t>(size_t(w)*h*3)};
-        if(mask)*mask={mw,mh,std::vector<uint8_t>(size_t(mw)*mh)};
-        const int halo=strength ? int(optics::PSF(strength).wing.size())/2 : 0;
-        const int step=std::max(64,(mh+23)/24),count=(mh+step-1)/step;
-        auto original=std::move(map.rgb);
-        map.rgb.resize(original.size());
-        std::vector<uint8_t> changed(count);
-        concurrent(count,[&](int n){
-            int a=n*step,b=std::min(mh,a+step);
-            int start=std::max(0,a-halo),end=std::min(mh,b+halo);
-            int y0=start*2,y1=std::min(h,end*2);
-            size_t row=size_t(w)*3,grow=size_t(mw)*c;
-            Pixels stripe{w,y1-y0,{base.rgb.begin()+row*y0,base.rgb.begin()+row*y1}};
-            Gain band{{mw,end-start,{original.begin()+grow*start,original.begin()+grow*end}},
-                      gain.low,gain.high,gain.capacity,gain.color};
-            Pixels delta{};
-            changed[n]=optics::render(stripe,band,strength,ev,mask ? &delta : nullptr);
-            auto begin=a-start,lines=b-a;
-            std::memcpy(full.rgb.data()+a*2*row,stripe.rgb.data()+begin*2*row,(std::min(h,b*2)-a*2)*row);
-            std::memcpy(map.rgb.data()+a*grow,band.pixels.rgb.data()+begin*grow,lines*grow);
-            if(mask && !delta.rgb.empty())
-                std::memcpy(mask->rgb.data()+a*mw,delta.rgb.data()+begin*mw,lines*mw);
-        });
-        bool any=std::any_of(changed.begin(),changed.end(),[](uint8_t x){return x!=0;});
-        if(!any && mask)*mask={};
-        return any;
+        Pixels result{};
+        bool changed=optics::renderInto(base,gain,full,result,strength,ev,mask,true);
+        gain.pixels=std::move(result);
+        return changed;
     }
 
     // Both layers have already received the full-resolution optics and

@@ -100,6 +100,11 @@ int main(){
             bool second=live.adjust(parallel,b,strength,-3,&parts);
             assert(first==second && ref.rgb==parallel.rgb && overlay.rgb==parts.rgb);
             assert(a.pixels.rgb==b.pixels.rgb);
+            auto inPlace=live.base;
+            Pixels result{},mask{};
+            bool single=optics::renderInto(inPlace,initial,inPlace,result,strength,-3,&mask,true);
+            assert(first==single && inPlace.rgb==ref.rgb && mask.rgb==overlay.rgb);
+            assert(result.rgb==a.pixels.rgb);
         }
     }
     puts("Optical transfer, EV, color and mono gain coupling verified");

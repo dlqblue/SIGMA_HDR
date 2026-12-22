@@ -288,7 +288,7 @@ final class Batch {
         let root=fm.urls(for:.cachesDirectory,in:.userDomainMask).first ?? fm.temporaryDirectory
         self.cache=cache ?? root.appendingPathComponent("local.fp2.hdr.workflow.v4/Receipts",isDirectory:true)
     }
-    private func process(_ src:URL,_ codec:Codec) ->Entry? {
+    private func process(_ src:URL,_ codec:Codec,parallel:Bool) ->Entry? {
         if cancelled {return nil}
         if !isJPEG(src) {
             let raw=rawExt.contains(src.pathExtension.lowercased())
@@ -302,10 +302,22 @@ final class Batch {
             let receipt=dest.receipt(cache,revision,data)
             if let match=dest.match(receipt) {return Entry(src:src,status:.cached,dest:match)}
             if cancelled {return nil}
-            let result=try codec.run(data,recipe)
+            // A batch owns the observer for the synchronous duration of this call.
+            // Single-photo exports can parallelize rows without nesting whole batches.
+            var request=SigmaRequest()
+            request.parallel=parallel ? 1 : 0
+            request.owner=Unmanaged.passUnretained(self).toOpaque()
+            request.pulse={owner,_,_ in
+                guard let owner else {return 0}
+                return Unmanaged<Batch>.fromOpaque(owner).takeUnretainedValue().cancelled ? 0 : 1
+            }
+            let result=try withExtendedLifetime(self) {
+                try codec.run(data,recipe,live:&request)
+            }
             if cancelled {return nil}
             return try dest.publish(result,src,receipt)
-        } catch let e as Issue {return Entry(src:src,status:e.kind,reason:e.message)}
+        } catch is CancellationError {return nil}
+          catch let e as Issue {return Entry(src:src,status:e.kind,reason:e.message)}
           catch {return Entry(src:src,status:.failed,reason:error.localizedDescription)}
     }
     // Calls are serialized; deliver UI updates asynchronously to the main queue.
@@ -329,6 +341,7 @@ final class Batch {
             if let n=index[key] {groups[n].append(url)}
             else {index[key]=groups.count;groups.append([url])}
         }
+        let parallel=selection.files.lazy.filter(isJPEG).prefix(2).count==1
         let queue=OperationQueue()
         queue.qualityOfService = .userInitiated
         queue.maxConcurrentOperationCount=workers
@@ -344,7 +357,7 @@ final class Batch {
             queue.addOperation {
                 for src in group {
                     if self.cancelled {break}
-                    if let item=autoreleasepool(invoking:{ self.process(src,codec) }) {record(item)}
+                    if let item=autoreleasepool(invoking:{ self.process(src,codec,parallel:parallel) }) {record(item)}
                 }
             }
         }

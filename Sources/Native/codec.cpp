@@ -179,8 +179,8 @@ struct Gain {
     double low,high,capacity;
     bool color;
 };
-// Parallel work is reserved for interactive processing. Batch already
-// parallelizes by file. Never unwind across the libdispatch C boundary.
+// Multi-file batches already parallelize by file. Only previews and a
+// single export subdivide a frame. Never unwind across the dispatch boundary.
 template<class Work> static void concurrent(size_t count,const Work& work){
     struct Context{const Work& task;std::mutex lock;std::exception_ptr error;};
     Context state{work,{},{}};
@@ -191,14 +191,22 @@ template<class Work> static void concurrent(size_t count,const Work& work){
     });
     if(state.error)std::rethrow_exception(state.error);
 }
-static Gain adjustedMap(const Photo &src,bool interactive=false){
-    Pixels base{},map{};
-    if(interactive)concurrent(2,[&](int i){
-        if(i==0)base=decode(src.base,2);
-        else map=decode(src.map,1);
-    });
-    else {base=decode(src.base,2);map=decode(src.map,1);}
-    require(base.w==map.w && base.h==map.h,"主图与增益图尺寸不匹配");
+// All modes sample the very same half-resolution primary and RGB gain JPEG.
+struct MapInputs {
+    Pixels base{}, map{};
+    void load(const Photo& src,bool parallel) {
+        auto read=[&](size_t i){
+            if(i==0)base=decode(src.base,2);
+            else map=decode(src.map,1);
+        };
+        if(parallel)concurrent(2,read);
+        else {read(0);read(1);}
+        require(base.w==map.w && base.h==map.h,"主图与增益图尺寸不匹配");
+    }
+};
+static Gain adjustedMap(const Photo &src,const MapInputs& inputs,bool interactive){
+    const auto& base=inputs.base;
+    const auto& map=inputs.map;
     double linear[256],boost[256],basePower[256];
     std::vector<std::array<double,256>> channelPower(256);
     for(int k=0;k<256;k++){
@@ -238,11 +246,16 @@ static Gain adjustedMap(const Photo &src,bool interactive=false){
     float minStop=*std::min_element(lows.begin(),lows.end());
     float maxStop=*std::max_element(highs.begin(),highs.end());
     double lo=std::floor(100.f*minStop)/100.,hi=std::max(src.high,std::ceil(100.f*maxStop)/100.);
-    for(size_t i=0;i<stops.size();i++){
-        float scaled=255.f*(stops[i]-float(lo))/float(hi-lo);
-        map.rgb[i]=static_cast<unsigned char>(std::clamp(std::nearbyint(scaled),0.f,255.f));
-    }
-    return {std::move(map),lo,hi,src.capacity,true};
+    Pixels output{map.w,map.h,std::vector<uint8_t>(stops.size())};
+    auto quantize=[&](size_t tile){
+        size_t first=stops.size()*tile/count,last=stops.size()*(tile+1)/count;
+        for(size_t i=first;i<last;i++){
+            float scaled=255.f*(stops[i]-float(lo))/float(hi-lo);
+            output.rgb[i]=static_cast<unsigned char>(std::clamp(std::nearbyint(scaled),0.f,255.f));
+        }
+    };
+    if(interactive)concurrent(count,quantize);else quantize(0);
+    return {std::move(output),lo,hi,src.capacity,true};
 }
 static double adaptiveHeadroom(std::vector<double> &samples, double cameraEV) {
     if (samples.empty()) samples.push_back(0);
@@ -275,10 +288,9 @@ static double smoothStep(double value, double low, double high) {
     return t * t * (3. - 2. * t);
 }
 
-static Gain monochromeMap(const Photo &source) {
-    auto base = decode(source.base, 2);
-    auto gain = decode(source.map, 1);
-    require(base.w == gain.w && base.h == gain.h, "主图与增益图尺寸不匹配");
+static Gain monochromeMap(const Photo &source,const MapInputs& inputs,bool parallel) {
+    const auto& base=inputs.base;
+    const auto& gain=inputs.map;
     Pixels mono{base.w, base.h, std::vector<unsigned char>(size_t(base.w) * base.h)};
     constexpr double weights[] = {.2126, .7152, .0722};
     double weighted[3][256], boosts[256];
@@ -288,8 +300,9 @@ static Gain monochromeMap(const Photo &source) {
         boosts[k] = std::exp2(source.low + (source.high - source.low) * k / 255.);
         for (int c = 0; c < 3; ++c) weighted[c][k] = weights[c] * linear;
     }
-    std::vector<double> samples;
-    for (int row = 0; row < base.h; ++row) {
+    const int cols=(base.w+3)/8;
+    std::vector<double> samples(size_t(cols)*((base.h+3)/8));
+    auto measure=[&](int row) {
         for (int col = 0; col < base.w; ++col) {
             size_t pixel = size_t(row) * base.w + col;
             double sdr = 0, hdr = 0;
@@ -300,24 +313,30 @@ static Gain monochromeMap(const Photo &source) {
                 hdr += (y + weights[c] * source.offset) * boosts[gain.rgb[i]];
             }
             hdr -= source.offset;
-            if (row % 8 == 4 && col % 8 == 4) samples.push_back(std::max(0., hdr));
+            if (row % 8 == 4 && col % 8 == 4) samples[size_t(row/8)*cols+col/8]=std::max(0., hdr);
             if (hdr > sdr && sdr > 0)
                 mono.rgb[pixel] = std::min(255., std::nearbyint(255 * std::log2(hdr / sdr) / source.high));
         }
-    }
+    };
+    if(parallel) concurrent(base.h,measure); else for(int row=0;row<base.h;row++)measure(row);
     constexpr double precision = 1000000.;
     double originalTarget = std::round(adaptiveHeadroom(samples, source.high) * precision) / precision;
     double target = std::round(std::min({source.capacity, 2., originalTarget + .20}) * precision) / precision;
 
     // The approved reference lifts the decoded grayscale JPEG exported by the previous version.
-    mono = decode(encode(mono, true), 1, true);
-    for (size_t pixel = 0; pixel < mono.rgb.size(); ++pixel) {
-        size_t i = 3 * pixel;
-        double luminance = weighted[0][base.rgb[i]] + weighted[1][base.rgb[i+1]] + weighted[2][base.rgb[i+2]];
-        double liftEV = .10 * smoothStep(luminance, .03, .12) * (1. - smoothStep(luminance, .40, .85));
-        double level = mono.rgb[pixel] + (target > 0. ? 255. * liftEV / target : 0.);
-        mono.rgb[pixel] = static_cast<unsigned char>(std::min(255., std::nearbyint(level)));
-    }
+    // The intermediate JPEG is decoded immediately. Huffman table selection
+    // changes only the bitstream, never the quantized DCT coefficients.
+    mono = decode(encode(mono, true, false), 1, true);
+    auto lift=[&](int row){
+        for (size_t pixel = size_t(row)*base.w; pixel < size_t(row+1)*base.w; ++pixel) {
+            size_t i = 3 * pixel;
+            double luminance = weighted[0][base.rgb[i]] + weighted[1][base.rgb[i+1]] + weighted[2][base.rgb[i+2]];
+            double liftEV = .10 * smoothStep(luminance, .03, .12) * (1. - smoothStep(luminance, .40, .85));
+            double level = mono.rgb[pixel] + (target > 0. ? 255. * liftEV / target : 0.);
+            mono.rgb[pixel] = static_cast<unsigned char>(std::min(255., std::nearbyint(level)));
+        }
+    };
+    if(parallel) concurrent(base.h,lift); else for(int row=0;row<base.h;row++)lift(row);
     return {std::move(mono),0,target,target,false};
 }
 
@@ -325,17 +344,23 @@ static std::string assemble(const Photo &p,V gain,V profile){
     const auto dir="xmlns:Container=\"http://ns.google.com/photos/1.0/container/\" xmlns:Item=\"http://ns.google.com/photos/1.0/container/item/\"><Container:Directory><rdf:Seq><rdf:li rdf:parseType=\"Resource\"><Container:Item Item:Semantic=\"Primary\" Item:Mime=\"image/jpeg\"/></rdf:li><rdf:li rdf:parseType=\"Resource\"><Container:Item Item:Semantic=\"GainMap\" Item:Mime=\"image/jpeg\" Item:Length=\""+std::to_string(gain.size())+"\"/></rdf:li></rdf:Seq></Container:Directory></rdf:Description>";
     auto before=soi+seg(0xe1,p.exif)+xmp(dir)+seg(0xe2,iso+std::string(4,0));
     auto after=seg(0xe2,"ICC_PROFILE\0\1\1"s+std::string(profile));
+    V scan;
     for(auto s:headers(p.base)){
-        if(s.marker==0xda){after+=p.base.substr(s.pos);break;}
+        if(s.marker==0xda){scan=p.base.substr(s.pos);break;}
         if(s.marker<0xe0||s.marker>0xef)after+=seg(s.marker,s.payload);
     }
     std::string idx="MM\0*\0\0\0\x08"s+be(3,2);
     auto tag=[&](unsigned id,unsigned type,unsigned count,unsigned val){idx+=be(id,2)+be(type,2)+be(count,4)+be(val,4);};
     tag(0xb000,7,4,0x30313030);tag(0xb001,4,1,2);tag(0xb002,7,32,50);idx+=be(0,4);
-    size_t size=before.size()+8+idx.size()+32+after.size();
+    size_t size=before.size()+8+idx.size()+32+after.size()+scan.size();
     auto record=[&](unsigned type,unsigned bytes,unsigned offset){idx+=be(type,4)+be(bytes,4)+be(offset,4)+be(0,4);};
     record(0x030000,size,0);record(0x050000,gain.size(),size-before.size()-8);
-    return before+seg(0xe2,"MPF\0"s+idx)+after+std::string(gain);
+    before.reserve(size+gain.size());
+    before+=seg(0xe2,"MPF\0"s+idx);
+    before+=after;
+    before+=scan;
+    before+=gain;
+    return before;
 }
 #include "Optics.inc"
 #include "Highlight.inc"
@@ -346,45 +371,77 @@ enum class GainMode { Color, Mono, Highlight };
 std::string exportPhoto(V data, V profile, GainMode mode, int strength, int evTenths, const SigmaWarp *warp, Pixels *preview, const SigmaRequest *request=nullptr,const SigmaArt *art=nullptr) {
     auto photo=parse(data);
     auto *live=request ? request->cache : nullptr;
-    const auto makeGain=[&]{return mode==GainMode::Highlight ? highlightMap(photo) :
-              mode==GainMode::Mono ? monochromeMap(photo) : adjustedMap(photo,live!=nullptr);};
+    const bool parallel=live || (request && request->parallel);
+    const bool edited=strength || evTenths || warp || art;
+    const auto makeGain=[&](const MapInputs& inputs){
+        return mode==GainMode::Highlight ? highlightMap(photo,inputs,parallel) :
+               mode==GainMode::Mono ? monochromeMap(photo,inputs,parallel) : adjustedMap(photo,inputs,parallel);
+    };
     Gain gain{};
     Pixels full{};
+    pulse(request);
     if(live){
         auto& stored=live->gains[int(mode)];
-        bool needsBase=(strength || evTenths || warp || art) && live->base.rgb.empty();
+        if(edited)live->warm.reset();
+        bool needsBase=edited && live->base.rgb.empty();
         bool needsGain=stored.pixels.rgb.empty();
-        // Each cache belongs to exactly one immutable file. Its operations
-        // are serialized by the preview queue. Decode the two inputs together.
-        concurrent(2,[&](size_t i){
-            if(i==0){if(needsGain)stored=makeGain();}
-            else if(needsBase)live->base=decode(photo.base,1);
-        });
-        if(needsBase || needsGain)pulse(request);
+        if(needsBase || needsGain) {
+            concurrent(2,[&](size_t i){
+                if(i==0 && needsGain){
+                    if(live->warm)stored=makeGain(*live->warm);
+                    else {
+                        auto pair=std::make_unique<MapInputs>();
+                        pair->load(photo,true);
+                        stored=makeGain(*pair);
+                        if(!edited)live->warm=std::move(pair);
+                    }
+                }
+                if(i==1 && needsBase)live->base=decode(photo.base,1);
+            });
+            if(live->warm && !live->gains[0].pixels.rgb.empty() &&
+               !live->gains[1].pixels.rgb.empty() && !live->gains[2].pixels.rgb.empty())
+                live->warm.reset();
+            pulse(request);
+        }
         gain=stored;
-    }else gain=makeGain();
+    }else {
+        MapInputs inputs;
+        inputs.load(photo,parallel);
+        gain=makeGain(inputs);
+    }
+    pulse(request);
     std::string primary,exif;
-    if(strength || evTenths || warp || art) {
+    if(edited) {
         bool changed=false;
         if(live){
             if(strength || evTenths)changed=live->adjust(full,gain,strength,evTenths,preview);
             else full=live->base;
+        }else if(parallel && strength){
+            full=decode(photo.base,1);
+            Pixels result{};
+            changed=optics::renderInto(full,gain,full,result,strength,evTenths,preview,true);
+            gain.pixels=std::move(result);
+        }else if(parallel && evTenths){
+            full=decode(photo.base,1);
+            // EV alone needs no neighboring pixels and is safe in-place.
+            changed=optics::renderInto(full,gain,full,gain.pixels,0,evTenths,preview,true);
         }else{
             full=decode(photo.base,1);
             changed=optics::render(full,gain,strength,evTenths,preview);
         }
+        pulse(request);
         if(warp){
             projection::validate(*warp);
             const int w=warp->width,h=warp->height,mw=(w+1)/2,mh=(h+1)/2;
-            full=projection::sample<3>(full,*warp,w,h,live!=nullptr);
-            gain.pixels=gain.color ? projection::sample<3>(gain.pixels,*warp,mw,mh,live!=nullptr) :
-                                     projection::sample<1>(gain.pixels,*warp,mw,mh,live!=nullptr);
-            if(preview && !preview->rgb.empty())*preview=projection::sample<1>(*preview,*warp,mw,mh,live!=nullptr);
+            full=projection::sample<3>(full,*warp,w,h,parallel);
+            gain.pixels=gain.color ? projection::sample<3>(gain.pixels,*warp,mw,mh,parallel) :
+                                     projection::sample<1>(gain.pixels,*warp,mw,mh,parallel);
+            if(preview && !preview->rgb.empty())*preview=projection::sample<1>(*preview,*warp,mw,mh,parallel);
             changed=true;
         }
         if(art){
             pulse(request);
-            framing::apply(full,gain,preview,*art,live!=nullptr);
+            framing::apply(full,gain,preview,*art,parallel);
             changed=true;
         }
         if(warp || art){
@@ -402,6 +459,7 @@ std::string exportPhoto(V data, V profile, GainMode mode, int strength, int evTe
         pulse(request);
         if(changed){
             primary=encode(full);
+            full={};
             photo.base=primary;
         }
     }

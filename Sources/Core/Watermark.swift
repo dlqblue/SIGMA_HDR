@@ -183,9 +183,9 @@ private final class Artwork {
         if fp {target.isolateFP2()}
         return target
     }
-    static let fp2=Result {try camera("FP2.jpg",fp:true)}
-    static let black=Result {try camera("BF-Black.jpg",fp:false)}
-    static let silver=Result {try camera("BF-Silver.jpg",fp:false)}
+    static let fp2=Result {try autoreleasepool {try camera("FP2.jpg",fp:true)}}
+    static let black=Result {try autoreleasepool {try camera("BF-Black.jpg",fp:false)}}
+    static let silver=Result {try autoreleasepool {try camera("BF-Silver.jpg",fp:false)}}
     // Reuse the filtered matte across photos, colors and gain-map modes.
     // vImage filters each lane independently, including premultiplied alpha.
     private static let scaled:NSCache<NSString,Artwork> = {

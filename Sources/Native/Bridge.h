@@ -24,6 +24,7 @@ typedef struct {
     SigmaPulse pulse;
     void *owner;
     int draft;
+    int parallel; // A single export can use the row workers without retaining a preview cache.
 } SigmaRequest;
 // Optional sRGB premultiplied RGBA layer. Coordinates use upright pixel edges.
 // For the studio layout the layer is the cut-out camera and the LCD is in layer pixels.

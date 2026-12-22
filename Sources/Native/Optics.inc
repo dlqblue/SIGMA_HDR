@@ -95,7 +95,22 @@ struct Exposure {
 };
 
 using RGBPair = float __attribute__((ext_vector_type(8)));
-template<bool color> static bool apply(Pixels& base,Gain& map,int strength,int ev,Pixels* preview) {
+// Each band owns whole pairs of rows. For an in-place export, snapshot
+// only the neighboring rows before any worker starts writing. A live preview
+// always has an immutable source so it needs no extra copies.
+struct Band {
+    int first, end;
+    std::vector<uint8_t> above,below;
+
+    const uint8_t* row(const Pixels& base,int y) const {
+        const size_t stride=size_t(base.w)*3;
+        if(y<first && !above.empty())return above.data()+above.size()-stride*(first-y);
+        if(y>=end && !below.empty())return below.data()+stride*(y-end);
+        return base.rgb.data()+stride*y;
+    }
+};
+template<bool color> static bool apply(const Pixels& base,const Gain& map,Pixels& output,Pixels& result,
+                                       int strength,int ev,Pixels* preview,const Band& band) {
     using Pixel = std::conditional_t<color,RGBPair,Sample>;
     constexpr int channels=color ? 3 : 1;
     constexpr float offset=color ? 1.f/64.f : 0.f;
@@ -106,21 +121,23 @@ template<bool color> static bool apply(Pixels& base,Gain& map,int strength,int e
     const PSF psf(strength);
     const Exposure exposure(ev);
     const int r=strength ? int(psf.wing.size())-1 : 0;
-    Filter<Pixel> core(w,psf.core,2*r+1),wing(w,psf.wing,2*r+1);
+    const int lines=strength ? 2*r+1 : 0;
+    Filter<Pixel> core(w,psf.core,lines),wing(w,psf.wing,lines);
     float boost[256];
     for(int i=0;i<256;i++)boost[i]=float(std::exp2(map.low+i*(map.high-map.low)/255.));
-    std::vector<Pixel> padded(w+2*r),out(w);
+    std::vector<Pixel> padded(strength ? w+2*r : 0),out(w);
     std::vector<float> sdr(mw*channels),hdr(mw*channels);
-    if(preview)*preview={mw,mh,std::vector<uint8_t>(size_t(mw)*mh)};
+
     bool changed=false;
-    int loaded=0;
-    for(int y=0;y<h;y++){
+    int loaded=std::max(0,band.first-r);
+    for(int y=band.first;y<band.end;y++){
         // Each input row is consumed before either its base or gain is updated.
         while(loaded<=y+r && loaded<h){
             Pixel* line=strength ? padded.data()+r : out.data();
+            const auto* input=band.row(base,loaded);
             for(int x=-r;x<w+r;x++){
                 int ix=std::clamp(x,0,w-1);
-                const uint8_t *p=&base.rgb[3*(size_t(loaded)*w+ix)];
+                const uint8_t *p=input+3*ix;
                 size_t g=size_t(loaded/2)*mw+ix/2;
                 Pixel v={lut.linear[p[0]],lut.linear[p[1]],lut.linear[p[2]],0};
                 if constexpr(color){
@@ -137,13 +154,13 @@ template<bool color> static bool apply(Pixels& base,Gain& map,int strength,int e
         }
         for(int x=0;x<w;x++){
             size_t g=size_t(y/2)*mw+x/2;
-            uint8_t *p=&base.rgb[3*(size_t(y)*w+x)];
+            const size_t pos=3*(size_t(y)*w+x);
             Pixel v=out[x];
             if(ev)v*=exposure.scale(std::max({v[0],v[1],v[2]}));
             int diff=0;
             for(int k=0;k<3;k++){
                 uint8_t code=lut.code(v[k]);
-                diff=std::max(diff,std::abs(int(code)-p[k]));p[k]=code;
+                diff=std::max(diff,std::abs(int(code)-base.rgb[pos+k]));output.rgb[pos+k]=code;
                 if constexpr(color){
                     sdr[3*(x/2)+k]+=v[k]+offset;
                     hdr[3*(x/2)+k]+=std::max(0.f,v[4+k]+offset);
@@ -162,20 +179,60 @@ template<bool color> static bool apply(Pixels& base,Gain& map,int strength,int e
                     double stops=std::log2(std::max(color ? 1e-10 : 1.,double(hdr[u])/sdr[u]));
                     int code=std::clamp(int(std::nearbyint((stops-map.low)*255/(map.high-map.low))),0,255);
                     int diff=std::abs(code-int(gain.rgb[g]));
-                    gain.rgb[g]=uint8_t(code);
+                    result.rgb[g]=uint8_t(code);
                     changed|=diff!=0;
                     if(preview)preview->rgb[g/channels]=std::max(preview->rgb[g/channels],uint8_t(std::min(255,24*diff)));
-                }
+                }else result.rgb[g]=gain.rgb[g];
                 sdr[u]=hdr[u]=0;
             }
         }
     }
-    if(!changed && preview)*preview={};
     return changed;
 }
-static bool render(Pixels& base,Gain& map,int strength,int ev,Pixels* preview){
-    if(!strength && !ev)return false;
+
+static bool renderInto(const Pixels& src, const Gain& map, Pixels& dst, Pixels& gain,
+                       int strength, int ev, Pixels* mask, bool parallel) {
     require(map.high>map.low,"增益范围无效");
-    return map.color ? apply<true>(base,map,strength,ev,preview) : apply<false>(base,map,strength,ev,preview);
+    const int w=src.w,h=src.h,mw=map.pixels.w,mh=map.pixels.h;
+    require(w>0 && h>0 && (w+1)/2==mw && (h+1)/2==mh &&
+            src.rgb.size()==size_t(w)*h*3 && map.pixels.rgb.size()==size_t(mw)*mh*(map.color?3:1),
+            "调整图像尺寸不匹配");
+    if (&dst!=&src) dst={w,h,std::vector<uint8_t>(src.rgb.size())};
+    if (&gain!=&map.pixels) gain={mw,mh,std::vector<uint8_t>(map.pixels.rgb.size())};
+    if(mask)*mask={mw,mh,std::vector<uint8_t>(size_t(mw)*mh)};
+    // A color ring uses 32 bytes per pixel per row. Bound scratch space
+    // across workers, including very wide panoramas and maximum blur.
+    const int radius=strength ? int(PSF(strength).wing.size())-1 : 0;
+    const size_t lines=radius ? 2*radius+1 : 0;
+    const size_t bytesPerWorker=2*lines*w*(map.color ? sizeof(RGBPair) : sizeof(Sample));
+    const int workers=parallel ? std::clamp<int>((24*1024*1024)/std::max(size_t(1),bytesPerWorker),1,12) : 1;
+    const int step=std::max(64,(mh+workers-1)/workers);
+    const int count=(mh+step-1)/step;
+    require(count==1 || !strength || &gain!=&map.pixels,"柔化增益图缓冲区必须独立");
+    std::array<Band,12> bands{};
+    std::array<uint8_t,12> changed{};
+    for(int i=0;i<count;++i) {
+        Band& b=bands[i];
+        b.first=i*step*2;
+        b.end=std::min(h,b.first+2*step);
+        if(count>1 && radius && &src==&dst){
+            auto row=[&](int y){return src.rgb.begin()+size_t(y)*w*3;};
+            b.above.assign(row(std::max(0,b.first-radius)),row(b.first));
+            b.below.assign(row(b.end),row(std::min(h,b.end+radius)));
+        }
+    }
+    auto band=[&](int i) {
+        auto process=map.color ? apply<true> : apply<false>;
+        changed[i]=process(src,map,dst,gain,strength,ev,mask,bands[i]);
+    };
+    if(count>1) concurrent(count,band); else band(0);
+    bool any=std::any_of(changed.begin(),changed.end(),[](uint8_t v){return v!=0;});
+    if(!any && mask)*mask={};
+    return any;
+}
+
+static bool render(Pixels& base,Gain& map,int strength,int ev,Pixels* mask){
+    if(!strength && !ev)return false;
+    return renderInto(base,map,base,map.pixels,strength,ev,mask,false);
 }
 }
