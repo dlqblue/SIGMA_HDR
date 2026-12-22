@@ -23,3 +23,11 @@
 *.p8
 .env
 .env.*
+
+# Only the six reduced examples used in README.md
+!/Docs/Images/workspace.jpg
+!/Docs/Images/bottom.jpg
+!/Docs/Images/crop.jpg
+!/Docs/Images/station.jpg
+!/Docs/Images/autumn.jpg
+!/Docs/Images/eaves.jpg

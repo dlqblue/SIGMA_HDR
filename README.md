@@ -1,19 +1,45 @@
-# Sigma HDR 4.8.3
+# Sigma HDR 4.8.4
 
 把适马 BF 和 FP2 直出的 sRGB HDR JPEG 转成带 ISO 增益图的 JPEG。普通屏幕显示 SDR 底图，在支持增益图的 HDR 设备上可以看到更多高光细节。整个过程在 Mac 上完成，照片不会上传。
 
-**[下载 Mac 版 · Apple 芯片](https://github.com/dlqblue/SIGMA_HDR/releases/download/v4.8.3/Sigma-HDR-4.8.3-macOS-arm64.zip)** · [版本说明与校验文件](https://github.com/dlqblue/SIGMA_HDR/releases/tag/v4.8.3) · [详细用法](Docs/使用说明.txt) · [编译与测试](Docs/DEVELOPMENT.md) · [素材来源和使用限制](Docs/ASSETS.txt)
+**[下载 Mac 版 · Apple 芯片](https://github.com/dlqblue/SIGMA_HDR/releases/download/v4.8.4/Sigma-HDR-4.8.4-macOS-arm64.zip)** · [安装](#下载与安装) · [版本说明与校验文件](https://github.com/dlqblue/SIGMA_HDR/releases/tag/v4.8.4) · [导出示例](#导出示例) · [详细用法](Docs/使用说明.txt) · [编译与测试](Docs/DEVELOPMENT.md) · [素材来源和使用限制](Docs/ASSETS.txt)
+
+![Sigma HDR 主界面。左侧选择照片，中央预览，右侧为站台这张照片单独设置镜头柔化 25 和曝光 −0.3 EV。](Docs/Images/workspace.jpg)
+
+## 照片调整
+
+设置面板可以放在右侧，也可以移到底部。先给整批照片设好默认值，再挑出几张单独调整。
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="Docs/Images/bottom.jpg"><img src="Docs/Images/bottom.jpg" width="100%" alt="底部设置面板，左侧选中了两张照片"></a><br><strong>多选调整</strong> · 给选中的两张照片应用「单色 · 柔和」。</td>
+    <td width="50%" valign="top"><a href="Docs/Images/crop.jpg"><img src="Docs/Images/crop.jpg" width="100%" alt="站台照片的宽幅裁剪框、参考线及透视校正控件"></a><br><strong>逐张构图</strong> · 用 2.35∶1 宽幅裁剪站台，保留向远处延伸的轨道。</td>
+  </tr>
+</table>
+
+## 导出示例
+
+「相机回放」会随构图改变排版。横片上下排，竖片左右排。也可以用「左右分栏」把相机、镜头和拍摄参数放在照片下方。四款水印提供九种配色，回放机身可选 FP2、黑色 BF 或银色 BF。
+
+<table>
+  <tr>
+    <td width="54%" valign="top"><a href="Docs/Images/station.jpg"><img src="Docs/Images/station.jpg" width="100%" alt="暮色站台横片，冷银背景，FP2 机背在上，照片在下"></a><br><strong>相机回放</strong> · 横片，BF 冷银</td>
+    <td width="46%" valign="top"><a href="Docs/Images/autumn.jpg"><img src="Docs/Images/autumn.jpg" width="100%" alt="红叶下的行人竖片，浅沙背景，FP2 机背在左，照片在右"></a><br><strong>相机回放</strong> · 竖片，浅沙<br><br><a href="Docs/Images/eaves.jpg"><img src="Docs/Images/eaves.jpg" width="100%" alt="屋檐照片，底部暖白边框左侧标注相机和镜头，右侧列出拍摄参数"></a><br><strong>左右分栏</strong> · 暖白</td>
+  </tr>
+</table>
+
+以上三张是实际导出成片的 **SDR 缩略图**，点击可以放大查看排版。导出的 JPEG 带有 ISO 增益图，在支持的显示器和看图软件中，主照片呈现 HDR，机身和机背屏幕保持 SDR。
 
 ## 下载与安装
 
-1. 在 Releases 的 Assets 中下载 `Sigma-HDR-4.8.3-macOS-arm64.zip`。标为 Source code 的压缩包供开发者使用。
-2. 解压后将 `Sigma HDR 4.8.3.app` 拖入「应用程序」。请保留同目录的素材说明和第三方声明。
+1. 在 Releases 的 Assets 中下载 `Sigma-HDR-4.8.4-macOS-arm64.zip`。标为 Source code 的压缩包供开发者使用。
+2. 解压后将 `Sigma HDR 4.8.4.app` 拖入「应用程序」。请保留同目录的素材说明和第三方声明。
 3. 本版只有本地临时签名，未经 Apple 公证。首次打开若被 macOS 拦截，请先核实来源和校验值。仅在确认信任后，按 [Apple 的说明](https://support.apple.com/zh-cn/102445) 在「系统设置 → 隐私与安全性」中选择「仍要打开」。
 
-运行 `shasum -a 256 ~/Downloads/Sigma-HDR-4.8.3-macOS-arm64.zip` 可核对压缩包的 SHA-256。
+运行 `shasum -a 256 ~/Downloads/Sigma-HDR-4.8.4-macOS-arm64.zip` 可核对压缩包的 SHA-256。
 
 ```text
-bf0853821ff2f64402fd9bc161a189215a3ca2f1b617e704bb505f4bf144d582
+c7be50fed28eb9c7bb14b737938905d9f023237deede1909ea6cf886bf373779
 ```
 
 ## 运行环境
@@ -40,7 +66,7 @@ bf0853821ff2f64402fd9bc161a189215a3ca2f1b617e704bb505f4bf144d582
 单色指增益图的通道数，照片仍保留颜色。
 
 - 用「全局默认」设置整批照片。按 ⌘ 点选或 ⇧ 连选后，单独修改模式、镜头柔化、曝光或水印。
-- 按 **C** 逐张裁剪、旋转和校正透视。四款水印支持九种颜色。相机回放使用 FP2 或黑、银两款 BF 的机身照片，机身和屏幕保持 SDR，主照片保留 HDR。
+- 按 **C** 逐张裁剪、旋转和校正透视。构图只应用到当前照片。
 - 未裁剪或校正、关闭水印且柔化和曝光均为零时，沿用相机主图的 JPEG 压缩数据。实际调整会重编码成片底图。
 - 导出保留拍摄参数，可能含有 GPS 信息。公开分享照片前请检查 EXIF。
 
@@ -49,8 +75,8 @@ bf0853821ff2f64402fd9bc161a189215a3ca2f1b617e704bb505f4bf144d582
 仓库提供 Swift 和 C++ 实现、命令行工具、测试、构建脚本和编解码依赖。三张机身照片和标识轮廓随应用提供，Git 仓库不另存这些素材。使用 Apple 芯片 Mac 和 Xcode 命令行工具，在源码目录执行下列命令即可从解压后的原版应用读取素材并重新编译。此过程无需启动下载的 App。
 
 ```sh
-bash build.sh "$HOME/Developer/SigmaHDR-build" --app "/Applications/Sigma HDR 4.8.3.app"
-bash smoke.sh "$HOME/Developer/SigmaHDR-build/Sigma HDR 4.8.3.app"
+bash build.sh "$HOME/Developer/SigmaHDR-build" --app "/Applications/Sigma HDR 4.8.4.app"
+bash smoke.sh "$HOME/Developer/SigmaHDR-build/Sigma HDR 4.8.4.app"
 ```
 
 另有自备素材和实拍照片测试方式，见[开发说明](Docs/DEVELOPMENT.md)。
