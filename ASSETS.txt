@@ -1,0 +1,32 @@
+Sigma HDR 4.8.3 · 第三方素材来源与使用限制
+
+Sigma HDR 是独立开发的照片转换工具，与适马公司及下列网站无隶属、赞助或代言关系。
+
+水印中的三张机身照片、SIGMA 字标及图形标识通过网络检索取得。照片的著作权及标识的商标权等相关权利归各自权利人所有。下列网址记录素材的检索来源，网站公开展示不代表素材属于公有领域。
+
+本项目尚未确认上述素材的公开再分发许可或商业授权。未经相关权利人许可，不得将这些素材用于商业用途，包括将含有这些素材的水印或相框用于广告、商品包装或商业交付。即使免费分享，仍须遵守相关法律并取得所需许可。标注来源和本声明不能代替授权。
+
+如需将照片用于商业项目，请关闭水印，另行确认所需权利。上述素材限制不改变你对自己拍摄的照片享有的权利。第三方软件组件遵循各自的许可，详见 ThirdPartyNotices.txt。公开源代码不代表授予这些素材的使用权。
+
+如您是相关权利人，请在本项目的 GitHub Issues 中提供涉事素材名称、来源和处理诉求，以便核实、更正或移除。请勿在公开留言中附上私人证件或联系方式。
+
+一、相机回放使用的机身照片
+
+检索来源为加拿大 Gentec International 产品页。
+https://www.gentec-intl.com/products/bf-mirrorless-camera
+https://www.gentec-intl.com/products/sigma-fp2
+
+BF-Black.jpg  4000×4000
+https://www.gentec-intl.com/cdn/shop/files/BFBODYB_3.jpg?v=1741631289&width=4000
+
+BF-Silver.jpg  4000×4000
+https://www.gentec-intl.com/cdn/shop/files/BFBODYS_3.jpg?v=1741631289&width=4000
+
+FP2.jpg  4000×4000
+https://www.gentec-intl.com/cdn/shop/files/02_PPhoto_FP_Beauty_Back_4000px_ecom.jpg?v=1792779484&width=4000
+
+二、字标与图形标识
+
+检索来源为 SIGMA 官网。应用中的 SigmaPaths.swift 保存由下列图形转换的矢量轮廓。
+https://www.sigma-global.com/common/images/logo.svg
+https://www.sigma-global.com/common/images/symbol.svg
